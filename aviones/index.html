@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dentro del avión</title>
+<meta name="description" content="Explora un avión por dentro en 3D, de la cabina de mando al galley y los baños traseros.">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
+</script>
+<style>
+  :root {
+    --bg: #0c1118;
+    --panel: rgba(16, 22, 32, .82);
+    --panel-line: rgba(255, 255, 255, .1);
+    --text: #eef2f7;
+    --muted: #9aa7b8;
+    --accent: #ffb02e;
+    --accent-ink: #1b1300;
+    --gutter: 16px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text); overflow: hidden;
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+  canvas#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  canvas#scene.dragging { cursor: grabbing; }
+
+  .glass { background: var(--panel); border: 1px solid var(--panel-line); border-radius: 14px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+
+  header.top { position: fixed; top: var(--gutter); left: var(--gutter); right: var(--gutter); display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; pointer-events: none; }
+  header.top > * { pointer-events: auto; }
+  .brand { padding: 10px 14px; }
+  .brand h1 { margin: 0; font-size: 16px; letter-spacing: .02em; }
+  .brand p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+
+  .seg { display: inline-flex; padding: 4px; gap: 4px; }
+  .seg button { all: unset; cursor: pointer; white-space: nowrap; padding: 8px 14px; border-radius: 10px; font-weight: 600; font-size: 13px; color: var(--muted); }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  .seg button:focus-visible, .stop:focus-visible, .nav button:focus-visible, #info .close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  aside#stops { position: fixed; left: var(--gutter); top: 84px; width: 250px; max-height: calc(100% - 200px); display: flex; flex-direction: column; padding: 10px; }
+  aside#stops h2 { margin: 4px 6px 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); font-weight: 600; }
+  #stopList { list-style: none; margin: 0; padding: 0; overflow: auto; }
+  .stop { all: unset; box-sizing: border-box; display: flex; gap: 10px; width: 100%; padding: 9px 8px; border-radius: 10px; cursor: pointer; align-items: flex-start; }
+  .stop:hover { background: rgba(255,255,255,.06); }
+  .stop .n { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: rgba(255,255,255,.12); }
+  .stop .t { font-weight: 600; font-size: 13px; }
+  .stop .d { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+  .stop[aria-current="true"] { background: rgba(255,176,46,.14); }
+  .stop[aria-current="true"] .n { background: var(--accent); color: var(--accent-ink); }
+  .nav { display: flex; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--panel-line); }
+  .nav button { all: unset; flex: 1; text-align: center; cursor: pointer; padding: 9px 8px; border-radius: 10px; background: rgba(255,255,255,.08); font-weight: 600; font-size: 13px; }
+  .nav button:hover { background: rgba(255,255,255,.14); }
+  .nav button.primary { background: var(--accent); color: var(--accent-ink); }
+
+  #info { position: fixed; right: var(--gutter); top: 84px; width: 330px; padding: 16px 16px 14px; }
+  #info[hidden] { display: none; }
+  #info .tag { color: var(--accent); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; }
+  #info h3 { margin: 4px 28px 8px 0; font-size: 18px; line-height: 1.2; }
+  #info p { margin: 0; color: #d3dbe6; }
+  #info .close { all: unset; cursor: pointer; position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); font-size: 18px; }
+  #info .close:hover { background: rgba(255,255,255,.1); color: var(--text); }
+
+  #mapWrap { position: fixed; right: var(--gutter); bottom: var(--gutter); padding: 8px 10px 6px; }
+  #mapWrap small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+  canvas#map { display: block; width: 360px; height: 100px; cursor: crosshair; }
+
+  #hint { position: fixed; left: 50%; bottom: var(--gutter); transform: translateX(-50%); padding: 8px 14px; color: var(--muted); font-size: 12px; white-space: nowrap; transition: opacity .6s; }
+  #hint.hide { opacity: 0; pointer-events: none; }
+
+  #joy { position: fixed; left: 28px; bottom: 28px; width: 112px; height: 112px; border-radius: 50%; background: rgba(255,255,255,.07); border: 1px solid var(--panel-line); touch-action: none; display: none; }
+  #joy i { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; background: rgba(255,176,46,.85); }
+  body.touch #joy { display: block; }
+  body.cut #joy { display: none !important; }
+  body.touch #hint { display: none; }
+
+  @media (max-width: 760px) {
+    .brand p { display: none; }
+    .brand h1 { white-space: nowrap; font-size: 14px; }
+    .seg button { padding: 8px 10px; font-size: 12px; }
+    aside#stops { top: auto; bottom: var(--gutter); left: var(--gutter); right: var(--gutter); width: auto; max-height: none; padding: 6px; }
+    aside#stops h2, .nav { display: none; }
+    #stopList { display: flex; gap: 6px; overflow-x: auto; }
+    .stop { width: auto; flex: none; padding: 8px 12px 8px 8px; align-items: center; }
+    .stop .d { display: none; }
+    .stop .t { white-space: nowrap; }
+    #mapWrap { display: none; }
+    #info { top: auto; left: var(--gutter); right: var(--gutter); bottom: 78px; width: auto; }
+    #joy { bottom: 150px; left: 20px; }
+    #hint { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { #hint { transition: none; } }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="Interior del avión en 3D"></canvas>
+
+<header class="top">
+  <div class="brand glass">
+    <h1>Dentro del avión</h1>
+    <p>Modelo genérico de avión de pasillo único</p>
+  </div>
+  <div class="seg glass" role="group" aria-label="Modo de vista">
+    <button id="modeWalk" aria-pressed="true">Recorrido</button>
+    <button id="modeCut" aria-pressed="false">Vista en corte</button>
+  </div>
+</header>
+
+<aside id="stops" class="glass" aria-label="Paradas del recorrido">
+  <h2>De la cabina a popa</h2>
+  <ol id="stopList"></ol>
+  <div class="nav">
+    <button id="prev" type="button">← Anterior</button>
+    <button id="next" type="button" class="primary">Siguiente →</button>
+  </div>
+</aside>
+
+<section id="info" class="glass" hidden aria-live="polite">
+  <button class="close" id="infoClose" aria-label="Cerrar">×</button>
+  <div class="tag" id="infoTag"></div>
+  <h3 id="infoTitle"></h3>
+  <p id="infoText"></p>
+</section>
+
+<div id="mapWrap" class="glass">
+  <canvas id="map" width="720" height="200" aria-label="Plano del avión, haz clic para ir a un punto"></canvas>
+  <small>Plano: nariz a la izquierda. Clic para ir a un punto.</small>
+</div>
+
+<div id="hint" class="glass">Arrastra para mirar · W A S D para caminar · ← → para girar · clic en los números</div>
+<div id="joy" aria-hidden="true"><i></i></div>
+
+<script type="module" src="./main.js"></script>
+</body>
+</html>
