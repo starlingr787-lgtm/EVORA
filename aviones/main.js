@@ -1,5 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { STOPS, HOTSPOTS } from './data.js';
 
 /* ============================================================
@@ -21,7 +29,15 @@ const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.localClippingEnabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+RectAreaLightUniformsLib.init();
 const scene = new THREE.Scene();
+const hotScene = new THREE.Scene();
+{
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+}
 scene.background = new THREE.Color(0x0c1118);
 const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 150);
 camera.rotation.order = 'YXZ';
@@ -39,7 +55,7 @@ const addCol = (x0, x1, z0, z1) => colliders.push([Math.min(x0, x1), Math.max(x0
 const matCache = new Map();
 const lam = (color, extra = {}) => {
   const k = 'L' + color + JSON.stringify(extra);
-  if (!matCache.has(k)) matCache.set(k, new THREE.MeshLambertMaterial({ color, ...extra }));
+  if (!matCache.has(k)) matCache.set(k, new THREE.MeshStandardMaterial({ color, roughness: 0.78, metalness: 0, envMapIntensity: 0.45, ...extra }));
   return matCache.get(k);
 };
 const bas = (color, extra = {}) => {
@@ -112,6 +128,22 @@ const carpetTex = canvasTex(64, 64, (g, w, h) => {
 carpetTex.wrapS = carpetTex.wrapT = THREE.RepeatWrapping;
 carpetTex.repeat.set(2, 2);
 
+function noiseTex(size, repeat) {
+  const t = canvasTex(size, size, (g, w, h) => {
+    const im = g.createImageData(w, h);
+    for (let i = 0; i < im.data.length; i += 4) { const v = 110 + rand() * 90; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
+    g.putImageData(im, 0, 0);
+  });
+  t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat);
+  return t;
+}
+const fabricBump = noiseTex(128, 1);
+const floorBump = noiseTex(128, 10);
+const shellTex = canvasTex(64, 64, (g, w, h) => {
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#b9b4aa'; g.fillRect(0, 0, w, 2);
+});
+shellTex.wrapS = shellTex.wrapT = THREE.RepeatWrapping;
 const windshieldTex = canvasTex(1024, 1024, (g, w, h) => {
   g.fillStyle = '#23262c'; g.fillRect(0, 0, w, h);
   const x0 = 150, x1 = 874, y0 = 50, y1 = 345, hy = y0 + 0.52 * (y1 - y0);
@@ -212,12 +244,13 @@ const overheadTex = canvasTex(256, 270, (g, w, h) => {
 /* ============================================================
    Carcasa
    ============================================================ */
-const shellMat = lam(0xe9e5dc, { side: THREE.BackSide });
+const shellMat = lam(0xe9e5dc, { side: THREE.BackSide, map: shellTex, roughness: 0.85 });
 function shellTube(rTop, rBot, len, zCenter) {
   const g = new THREE.CylinderGeometry(rTop, rBot, len, 56, 1, true);
   g.rotateX(Math.PI / 2); g.scale(1, B, 1); g.translate(0, CY, zCenter);
   root.add(new THREE.Mesh(g, shellMat));
 }
+shellTex.repeat.set(1, 36);
 shellTube(A, NOSE_R, NOSE_LEN, NOSE_LEN / 2);
 shellTube(A, A, LEN - NOSE_LEN, NOSE_LEN + (LEN - NOSE_LEN) / 2);
 {
@@ -233,16 +266,20 @@ shellTube(A, A, LEN - NOSE_LEN, NOSE_LEN + (LEN - NOSE_LEN) / 2);
   const hw0 = floorHalf(0), hw1 = floorHalf(NOSE_LEN);
   s.moveTo(-hw0, 0); s.lineTo(-hw1, -NOSE_LEN); s.lineTo(-hw1, -LEN); s.lineTo(hw1, -LEN); s.lineTo(hw1, -NOSE_LEN); s.lineTo(hw0, 0);
   const g = new THREE.ShapeGeometry(s); g.rotateX(-Math.PI / 2);
-  root.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: carpetTex })));
+  root.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: carpetTex, bumpMap: floorBump, bumpScale: 1.2, roughness: 1, envMapIntensity: 0.1 })));
   box(0.55, 0.004, 19.6, lam(0x56688a), 0, 0.003, ROW0 + 9.2);
 }
 
 /* ---------- luces ---------- */
-root.add(new THREE.HemisphereLight(0xffffff, 0x8a93a6, 1.6));
-[[0, 1.9, 1.6, 0xe8f0ff], [0, 2.0, 4.5, 0xfff4e6], [0, 2.15, 8, 0xfff4e6], [0, 2.15, 13, 0xfff4e6],
- [0, 2.15, 18, 0xfff4e6], [0, 2.15, 23, 0xfff4e6], [0, 2.0, 26.4, 0xfff4e6], [-0.9, 1.9, 28.2, 0xffffff]].forEach(([x, y, z, c], i, arr) => {
-  const l = new THREE.PointLight(c, i === arr.length - 1 ? 0.9 : 4, i === arr.length - 1 ? 4 : 10, 1.4); l.position.set(x, y, z); root.add(l);
+root.add(new THREE.HemisphereLight(0xffffff, 0x8a93a6, 0.55));
+[[0, 1.9, 1.6, 0xe8f0ff, 3.2], [0, 2.0, 4.5, 0xfff4e6, 3.2], [0, 2.0, 26.4, 0xfff4e6, 3.2], [-0.9, 1.9, 28.2, 0xffffff, 0.8]].forEach(([x, y, z, c, i], k, arr) => {
+  const l = new THREE.PointLight(c, i, k === arr.length - 1 ? 4 : 10, 1.4); l.position.set(x, y, z); root.add(l);
 });
+// tiras LED del techo de la cabina como luces de área
+for (const z of [8.5, 12.5, 16.5, 20.5]) {
+  const l = new THREE.RectAreaLight(0xfff2de, 7, 0.5, 3.6);
+  l.position.set(0, 2.25, z); l.rotation.x = -Math.PI / 2; root.add(l);
+}
 
 /* ============================================================
    Cabina de mando
@@ -342,11 +379,13 @@ const wallMat = lam(0xf0ece4);
 const seatXs = [0.52, 0.99, 1.46];
 {
   const n = ROWS * 6;
+  const fab = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, bumpMap: fabricBump, bumpScale: 1.5, envMapIntensity: 0.25 });
+  const rb = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 3, r);
   const parts = [
-    [new THREE.BoxGeometry(0.44, 0.1, 0.46).translate(0, 0.45, 0), lam(0x2b4a7a)],
-    [new THREE.BoxGeometry(0.44, 0.62, 0.09).translate(0, 0.8, 0.22), lam(0x2b4a7a)],
-    [new THREE.BoxGeometry(0.3, 0.14, 0.09).translate(0, 1.19, 0.22), lam(0x4d6a96)],
-    [new THREE.BoxGeometry(0.38, 0.3, 0.4).translate(0, 0.2, 0), lam(0x2a2e36)],
+    [rb(0.44, 0.1, 0.46, 0.04).rotateX(0.04).translate(0, 0.45, 0), fab(0x2b4a7a)],
+    [rb(0.44, 0.62, 0.09, 0.04).rotateX(-0.12).translate(0, 0.8, 0.23), fab(0x2b4a7a)],
+    [rb(0.3, 0.15, 0.09, 0.045).rotateX(-0.12).translate(0, 1.2, 0.25), fab(0x4d6a96)],
+    [new THREE.BoxGeometry(0.38, 0.3, 0.4).translate(0, 0.2, 0), lam(0x2a2e36, { roughness: 0.5, metalness: 0.6 })],
     [new THREE.BoxGeometry(0.03, 0.05, 0.38).translate(-0.235, 0.6, 0), lam(0x2a2e36)],
   ];
   const dummy = new THREE.Object3D();
@@ -422,7 +461,7 @@ const seatXs = [0.52, 0.99, 1.46];
 /* ============================================================
    Zonas delantera y trasera: paredes interiores, puertas, galleys
    ============================================================ */
-const steel = lam(0xb4b8bd), steelDark = lam(0x7d838b), counterMat = lam(0x8b9199);
+const steel = lam(0xb4b8bd, { metalness: 0.85, roughness: 0.38, envMapIntensity: 1 }), steelDark = lam(0x7d838b, { metalness: 0.8, roughness: 0.45, envMapIntensity: 1 }), counterMat = lam(0x8b9199, { metalness: 0.5, roughness: 0.3, envMapIntensity: 0.9 });
 function liner(s, z0, z1) {
   box(0.04, 1.78, z1 - z0, wallMat, s * 1.5, 0.89, (z0 + z1) / 2);
 }
@@ -532,11 +571,11 @@ const hotspots = HOTSPOTS.map((h, i) => {
     g.fillStyle = '#1b1300'; g.font = '700 46px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(String(i + 1), 64, 68);
   });
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, toneMapped: false }));
   sp.position.set(...h.pos);
   sp.renderOrder = 10;
   sp.userData = { index: i, base: 0.26 };
-  scene.add(sp);
+  hotScene.add(sp);
   return sp;
 });
 
@@ -856,12 +895,44 @@ map.addEventListener('click', (e) => {
 });
 
 /* ---------- bucle ---------- */
+/* ---------- calidad / postproceso ---------- */
+let quality = window.matchMedia('(pointer: coarse)').matches ? 'media' : 'alta';
+let composer = null, gtao = null;
+function buildComposer() {
+  const w = window.innerWidth, h = window.innerHeight;
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  gtao = new GTAOPass(scene, camera, w, h);
+  gtao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.5, thickness: 1.2, scale: 1.1, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
+  gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, rings: 2, samples: 12 });
+  composer.addPass(gtao);
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(w, h), 0.22, 0.6, 0.93));
+  composer.addPass(new OutputPass());
+  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.setSize(w, h);
+}
+const qBtn = document.getElementById('qualityBtn');
+function setQuality(q) {
+  quality = q;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, q === 'alta' ? 2 : 1.5));
+  if (q === 'alta' && !composer) buildComposer();
+  qBtn.textContent = 'Calidad: ' + (q === 'alta' ? 'alta' : 'media');
+  resize();
+}
+qBtn.onclick = () => setQuality(quality === 'alta' ? 'media' : 'alta');
+function renderFrame() {
+  const usePost = quality === 'alta' && composer;
+  if (usePost) { gtao.enabled = st.mode === 'walk'; composer.render(); } else renderer.render(scene, camera);
+  renderer.autoClear = false; renderer.clearDepth(); renderer.render(hotScene, camera); renderer.autoClear = true;
+}
+
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
+  if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); }
   camera.aspect = w / h; camera.fov = w / h < 0.8 ? 80 : 70; camera.updateProjectionMatrix();
 }
-window.addEventListener('resize', resize); resize();
+window.addEventListener('resize', resize); setQuality(quality);
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
@@ -916,7 +987,7 @@ renderer.setAnimationLoop(() => {
     h.scale.set(k, k, 1);
   }
   drawMap();
-  renderer.render(scene, camera);
+  renderFrame();
 });
 
 placeCamera();
