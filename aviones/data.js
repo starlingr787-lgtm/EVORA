@@ -4,6 +4,7 @@
 export const STOPS = [
   {
     id: 'cabina',
+    tour: ['parabrisas','pantallas','asiento-piloto','pedestal','overhead','puerta-cabina'],
     name: 'Cabina de mando',
     zone: 'Cockpit',
     text: 'Desde aquí se pilota el avión. Capitán a la izquierda, primer oficial a la derecha.',
@@ -11,6 +12,7 @@ export const STOPS = [
   },
   {
     id: 'entrada',
+    tour: ['asiento-tcp','puerta-pax','galley-del'],
     name: 'Entrada y galley delantero',
     zone: 'Zona delantera',
     text: 'Puertas de embarque, armario y la primera cocina del avión.',
@@ -18,6 +20,7 @@ export const STOPS = [
   },
   {
     id: 'cabina-pax',
+    tour: ['cofres','asientos','ventanilla'],
     name: 'Cabina de pasajeros',
     zone: 'Cabina',
     text: '24 filas de 3+3 asientos, cofres superiores y ventanillas.',
@@ -25,6 +28,7 @@ export const STOPS = [
   },
   {
     id: 'ala',
+    tour: ['salida-ala'],
     name: 'Salida sobre el ala',
     zone: 'Cabina',
     text: 'Filas 11 y 12: ventanas-puerta de emergencia sobre el ala.',
@@ -32,6 +36,7 @@ export const STOPS = [
   },
   {
     id: 'galley-trasero',
+    tour: ['galley-tras'],
     name: 'Puertas y galley trasero',
     zone: 'Zona trasera',
     text: 'Puertas traseras y la cocina de popa, con carros de servicio.',
@@ -39,6 +44,7 @@ export const STOPS = [
   },
   {
     id: 'banos',
+    tour: ['puerta-bano'],
     name: 'Baños traseros',
     zone: 'Zona trasera',
     text: 'Dos lavabos a ambos lados del pasillo, junto a la pared de popa.',
@@ -46,6 +52,7 @@ export const STOPS = [
   },
   {
     id: 'dentro-bano',
+    tour: ['inodoro','detector'],
     name: 'Dentro del baño',
     zone: 'Zona trasera',
     text: 'Retrete de vacío, lavabo, espejo y detector de humo.',

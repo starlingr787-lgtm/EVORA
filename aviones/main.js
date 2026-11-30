@@ -655,7 +655,7 @@ function setMode(mode) {
   }
 }
 btnWalk.onclick = () => setMode('walk');
-btnCut.onclick = () => setMode('cut');
+btnCut.onclick = () => { stopTour(); setMode('cut'); };
 
 function placeCamera() {
   camera.position.set(st.x, st.eye, st.z);
@@ -667,7 +667,7 @@ const stopList = document.getElementById('stopList');
 STOPS.forEach((s, i) => {
   const li = document.createElement('li');
   li.innerHTML = `<button class="stop" type="button"><span class="n">${i + 1}</span><span><span class="t">${s.name}</span><span class="d">${s.text}</span></span></button>`;
-  li.firstChild.onclick = () => goStop(i);
+  li.firstChild.onclick = () => { stopTour(); goStop(i); };
   stopList.appendChild(li);
 });
 function markStop(i) {
@@ -689,9 +689,38 @@ function goStop(i) {
   }
   const sp = document.activeElement; if (sp && sp.blur && st.mode === 'walk') sp.blur();
 }
-document.getElementById('next').onclick = () => goStop(st.stop + 1);
-document.getElementById('prev').onclick = () => goStop(st.stop - 1);
+document.getElementById('next').onclick = () => { stopTour(); goStop(st.stop + 1); };
+document.getElementById('prev').onclick = () => { stopTour(); goStop(st.stop - 1); };
 markStop(0);
+
+/* ---------- tour guiado ---------- */
+const tourBtn = document.getElementById('tourBtn');
+let tourRun = null;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function settle(run) { while (tourRun === run && tween) await sleep(80); }
+function stopTour() {
+  if (!tourRun) return;
+  tourRun = null; tourBtn.textContent = '▶ Tour'; tourBtn.classList.remove('on');
+}
+async function startTour() {
+  if (tourRun) { stopTour(); return; }
+  setMode('walk');
+  const run = tourRun = {};
+  tourBtn.textContent = '■ Detener'; tourBtn.classList.add('on');
+  dismissHint();
+  for (let i = 0; i < STOPS.length && tourRun === run; i++) {
+    goStop(i); await settle(run);
+    for (const id of STOPS[i].tour || []) {
+      if (tourRun !== run) return;
+      const k = HOTSPOTS.findIndex((h) => h.id === id);
+      showInfo(k); lookAtPoint(HOTSPOTS[k].pos); await settle(run);
+      await sleep(Math.max(4200, HOTSPOTS[k].text.length * 55));
+    }
+    if (tourRun === run) { hideInfo(); await sleep(300); }
+  }
+  if (tourRun === run) { stopTour(); goStop(0); }
+}
+tourBtn.onclick = startTour;
 
 /* ---------- info ---------- */
 const info = document.getElementById('info');
@@ -723,6 +752,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (!drag || e.pointerId !== drag.id) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
+  if (tourRun && drag.moved > 12) stopTour();
   if (st.mode === 'walk' && !tween) {
     st.yaw += dx * 0.0042; st.pitch = Math.max(-1.25, Math.min(1.25, st.pitch + dy * 0.0042));
     dismissHint();
@@ -749,6 +779,7 @@ canvas.addEventListener('pointercancel', () => { drag = null; canvas.classList.r
 window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
   if (e.code === 'Escape') hideInfo();
+  if (tourRun && ['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) stopTour();
   keys.add(e.code); dismissHint();
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
@@ -889,4 +920,4 @@ renderer.setAnimationLoop(() => {
 });
 
 placeCamera();
-window.__cam = camera; window.__hot = hotspots; window.__st = st; window.__goStop = goStop; window.__setMode = setMode;
+window.__tour = startTour; window.__cam = camera; window.__hot = hotspots; window.__st = st; window.__goStop = goStop; window.__setMode = setMode;

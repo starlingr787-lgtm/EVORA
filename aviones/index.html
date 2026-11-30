@@ -42,6 +42,8 @@
   .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
   .seg button:focus-visible, .stop:focus-visible, .nav button:focus-visible, #info .close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+  .seg button.tour { background: rgba(255,255,255,.1); color: var(--text); }
+  .seg button.tour.on { background: #e5484d; color: #fff; }
   aside#stops { position: fixed; left: var(--gutter); top: 84px; width: 250px; max-height: calc(100% - 200px); display: flex; flex-direction: column; padding: 10px; }
   aside#stops h2 { margin: 4px 6px 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); font-weight: 600; }
   #stopList { list-style: none; margin: 0; padding: 0; overflow: auto; }
@@ -107,6 +109,7 @@
   <div class="seg glass" role="group" aria-label="Modo de vista">
     <button id="modeWalk" aria-pressed="true">Recorrido</button>
     <button id="modeCut" aria-pressed="false">Vista en corte</button>
+    <button id="tourBtn" type="button" class="tour">▶ Tour</button>
   </div>
 </header>
 
