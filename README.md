@@ -6,6 +6,7 @@ A static marketing site for EVORA Studio, built with HTML, CSS, and JavaScript.
 
 - `index.html` — page markup, styling, interactions, and contact form.
 - `assets/images/` — site photography and visual assets.
+- `mascotas/` — Huellas, an installable pet health app (separate from the site, Spanish UI). Data stays on the device.
 
 ## Live site
 

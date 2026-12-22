@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <!-- Sin la barra final, las rutas relativas apuntarían a la web principal. -->
+  <script>
+    if (!/\/$|\.html$/.test(location.pathname)) location.replace(location.pathname + '/' + location.search + location.hash);
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Huellas · Salud de tus mascotas</title>
+  <meta name="theme-color" content="#0f6e64">
+  <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Huellas">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header id="barra"></header>
+  <main id="vista" aria-live="polite"></main>
+  <dialog id="hoja"></dialog>
+  <div id="aviso" role="status"></div>
+  <noscript><p style="padding:24px">Esta aplicación necesita JavaScript.</p></noscript>
+  <script src="vendor/jspdf.umd.min.js" defer></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
